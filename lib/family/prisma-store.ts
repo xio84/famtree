@@ -1,10 +1,14 @@
 import { prisma } from "@/lib/db"
 import type { MemberData, RelationshipData } from "@/types"
-import type { FamilyStore, PersonInput } from "./store"
+import type { FamilyStore, MemberColumns } from "./store"
 import type { LinkInput } from "./validate"
 
-const date = (s: string | null | undefined) =>
-  s === undefined ? undefined : s ? new Date(s) : null
+/** Only the columns that were given; "" becomes null. */
+function columns(d: MemberColumns) {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(d)) if (v !== undefined) out[k] = v === "" ? null : v
+  return out
+}
 
 /** FamilyStore backed by the app's Postgres database. */
 export const prismaStore: FamilyStore = {
@@ -59,36 +63,14 @@ export const prismaStore: FamilyStore = {
     return m && m.tree.ownerId === userId ? m.treeId : null
   },
 
-  async createMember(treeId, d: PersonInput) {
-    const m = await prisma.member.create({
-      data: {
-        treeId,
-        name: d.name,
-        nickname: d.nickname || null,
-        gender: d.gender ?? "UNKNOWN",
-        birthDate: date(d.birthDate) ?? null,
-        deathDate: date(d.deathDate) ?? null,
-        notes: d.notes || null,
-        photoUrl: d.photoUrl || null,
-      },
-    })
+  async createMember(treeId, d) {
+    const m = await prisma.member.create({ data: { treeId, ...columns(d), name: d.name } })
     await touch(treeId)
     return m as MemberData
   },
 
   async updateMember(memberId, d) {
-    const m = await prisma.member.update({
-      where: { id: memberId },
-      data: {
-        ...(d.name !== undefined && { name: d.name }),
-        ...(d.nickname !== undefined && { nickname: d.nickname || null }),
-        ...(d.gender !== undefined && { gender: d.gender }),
-        ...(d.birthDate !== undefined && { birthDate: date(d.birthDate) }),
-        ...(d.deathDate !== undefined && { deathDate: date(d.deathDate) }),
-        ...(d.notes !== undefined && { notes: d.notes || null }),
-        ...(d.photoUrl !== undefined && { photoUrl: d.photoUrl || null }),
-      },
-    })
+    const m = await prisma.member.update({ where: { id: memberId }, data: columns(d) })
     return m as MemberData
   },
 

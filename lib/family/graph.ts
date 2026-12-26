@@ -1,8 +1,10 @@
 import type { Gender, MemberData, RelationshipData } from "@/types"
+import { birthOf, comparePartial, toSortableDate, type DateColumns } from "./dates"
 
 /** The minimal person shape the family logic needs. */
 export type Person = Pick<MemberData, "id" | "name" | "gender" | "birthDate"> &
-  Partial<Pick<MemberData, "deathDate" | "nickname">>
+  Partial<Pick<MemberData, "deathDate" | "nickname">> &
+  DateColumns
 
 /** The minimal relationship shape the family logic needs. */
 export type Link = Pick<
@@ -122,12 +124,21 @@ export class FamilyGraph {
     return this.byId.get(id)?.gender ?? "UNKNOWN"
   }
 
-  /** Birth time in ms, or null when unknown. */
+  /** Birth time in ms for sorting (missing month/day count as the 1st), or null. */
   birthTime(id: string): number | null {
-    const d = this.byId.get(id)?.birthDate
-    if (!d) return null
-    const t = new Date(d).getTime()
-    return Number.isNaN(t) ? null : t
+    const p = this.byId.get(id)
+    const d = p ? toSortableDate(birthOf(p)) : null
+    return d ? d.getTime() : null
+  }
+
+  /**
+   * Negative when `a` was born before `b`, positive when after, null when the
+   * known parts of their dates can't tell (e.g. both only "1951").
+   */
+  compareBirth(a: string, b: string): number | null {
+    const pa = this.byId.get(a)
+    const pb = this.byId.get(b)
+    return pa && pb ? comparePartial(birthOf(pa), birthOf(pb)) : null
   }
 }
 

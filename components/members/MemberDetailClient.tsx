@@ -3,20 +3,12 @@
 import { useState } from "react"
 import { api } from "@/lib/api"
 import { MemberForm } from "./MemberForm"
-import type { MemberFormValues } from "@/types"
+import type { MemberData, MemberFormValues } from "@/types"
 import { useRouter } from "next/navigation"
+import { dateFormValues, type DateColumns } from "@/lib/family/dates"
 
 interface MemberDetailClientProps {
-  member: {
-    id: string
-    name: string
-    nickname: string | null
-    gender: string
-    birthDate: Date | null
-    deathDate: Date | null
-    photoUrl: string | null
-    notes: string | null
-  }
+  member: Pick<MemberData, "id" | "name" | "nickname" | "gender" | "photoUrl" | "notes"> & DateColumns
 }
 
 export function MemberDetailClient({ member }: MemberDetailClientProps) {
@@ -45,8 +37,7 @@ export function MemberDetailClient({ member }: MemberDetailClientProps) {
             name: member.name,
             nickname: member.nickname ?? "",
             gender: member.gender as MemberFormValues["gender"],
-            birthDate: member.birthDate ? member.birthDate.toISOString().split("T")[0] : "",
-            deathDate: member.deathDate ? member.deathDate.toISOString().split("T")[0] : "",
+            ...dateFormValues(member),
             notes: member.notes ?? "",
             photoUrl: member.photoUrl ?? "",
           }}

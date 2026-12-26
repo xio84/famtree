@@ -5,6 +5,7 @@ import type { Connection } from "@xyflow/react"
 import { useTree } from "@/hooks/useTree"
 import { api } from "@/lib/api"
 import type { RelativeKind } from "@/types"
+import { dateFormValues, lifeSpan } from "@/lib/family/dates"
 import { FamilyTree } from "./FamilyTree"
 import { MemberForm } from "@/components/members/MemberForm"
 import { MemberCard } from "@/components/members/MemberCard"
@@ -230,10 +231,8 @@ export function FamilyTreeClient({ initialTrees }: FamilyTreeClientProps) {
                       className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
                     >
                       {m.name}
-                      {m.birthDate && (
-                        <span className="text-xs text-gray-400 ml-2">
-                          {new Date(m.birthDate).getFullYear()}
-                        </span>
+                      {lifeSpan(m) && (
+                        <span className="text-xs text-gray-400 ml-2">{lifeSpan(m)}</span>
                       )}
                     </button>
                   </li>
@@ -255,12 +254,7 @@ export function FamilyTreeClient({ initialTrees }: FamilyTreeClientProps) {
                     name: selectedMember.name,
                     nickname: selectedMember.nickname ?? "",
                     gender: selectedMember.gender,
-                    birthDate: selectedMember.birthDate
-                      ? new Date(selectedMember.birthDate).toISOString().split("T")[0]
-                      : "",
-                    deathDate: selectedMember.deathDate
-                      ? new Date(selectedMember.deathDate).toISOString().split("T")[0]
-                      : "",
+                    ...dateFormValues(selectedMember),
                     notes: selectedMember.notes ?? "",
                     photoUrl: selectedMember.photoUrl ?? "",
                   }}

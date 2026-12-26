@@ -492,10 +492,8 @@ function isHalf(graph: FamilyGraph, a: string, b: string) {
 }
 
 function olderThan(graph: FamilyGraph, a: string, b: string): boolean | null {
-  const ta = graph.birthTime(a)
-  const tb = graph.birthTime(b)
-  if (ta === null || tb === null || ta === tb) return null
-  return ta < tb
+  const c = graph.compareBirth(a, b)
+  return c === null ? null : c < 0
 }
 
 function describePath(graph: FamilyGraph, steps: Step[]): { path: string; pathId: string } {

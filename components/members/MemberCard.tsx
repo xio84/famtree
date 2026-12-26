@@ -4,7 +4,7 @@ import { useState } from "react"
 import type { MemberData, RelativeKind } from "@/types"
 import type { FamilyGraph } from "@/lib/family/graph"
 import { describeKinship } from "@/lib/family/kinship"
-import { formatDate } from "@/lib/format"
+import { birthOf, deathOf, formatPartial, isDeceased } from "@/lib/family/dates"
 
 interface MemberCardProps {
   member: MemberData
@@ -45,6 +45,8 @@ export function MemberCard({
   onAddRelative,
 }: MemberCardProps) {
   const isSelf = selfId === member.id
+  const birth = birthOf(member)
+  const death = deathOf(member)
   const kinship = selfId && !isSelf ? describeKinship(graph, selfId, member.id) : null
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "Unknown"
 
@@ -79,11 +81,11 @@ export function MemberCard({
         </p>
         {member.nickname && <p className="text-xs text-gray-500">“{member.nickname}”</p>}
       </div>
-      {member.birthDate && (
-        <p className="text-xs text-gray-500 text-center">Born {formatDate(member.birthDate)}</p>
-      )}
-      {member.deathDate && (
-        <p className="text-xs text-gray-500 text-center">Died {formatDate(member.deathDate)}</p>
+      {birth && <p className="text-xs text-gray-500 text-center">Born {formatPartial(birth)}</p>}
+      {isDeceased(member) && (
+        <p className="text-xs text-gray-500 text-center">
+          {death ? `Died ${formatPartial(death)}` : "Deceased"}
+        </p>
       )}
       {kinship && (
         <div className="rounded-lg bg-blue-50 px-3 py-2 text-center">

@@ -236,3 +236,15 @@ test("security: HTTPS required, codes work once, pages can't be framed", async (
   assert.ok(all.some((h) => h.key === "Content-Security-Policy" && h.value.includes("frame-ancestors 'none'")))
   assert.ok(all.some((h) => h.key === "X-Frame-Options" && h.value === "DENY"))
 })
+
+test("MCP: add and read partial dates", async () => {
+  const { call } = await connect(true)
+  await call("add_person", { name: "Zainal Abidin", gender: "MALE", birthDate: "1953", birthCirca: true, deceased: true, relative_of: "nenekB", as: "child" })
+  const p = await call("get_person", { person: "Zainal" })
+  assert.equal(p.data.birthDate, "1953")
+  assert.equal(p.data.birthCirca, true)
+  assert.equal(p.data.deceased, true)
+  assert.equal(p.data.lifespan, "b. c. 1953, deceased")
+  const bad = await call("update_person", { person: "Zainal", birthDate: "1953-13" })
+  assert.ok(bad.error)
+})

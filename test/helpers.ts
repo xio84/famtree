@@ -2,6 +2,7 @@ import type { Gender, MemberData } from "@/types"
 import { MemoryStore } from "@/lib/family/memory-store"
 import { FamilyService } from "@/lib/family/service"
 import { FamilyGraph } from "@/lib/family/graph"
+import { dateColumnsFromInput } from "@/lib/family/dates"
 
 export const USER = "user-1"
 
@@ -18,16 +19,28 @@ export function family() {
     tree,
     ids,
     service: new FamilyService(store, USER),
+    /** `birth` may be "1990-01-01", "1990-03" or "1990", with "c." in front for circa. */
     person(key: string, g: "M" | "F" | "?" = "?", birth?: string) {
       const gender: Gender = g === "M" ? "MALE" : g === "F" ? "FEMALE" : "UNKNOWN"
       const now = new Date()
+      const circa = !!birth?.startsWith("c.")
+      const cols = dateColumnsFromInput({ birthDate: birth?.replace(/^c\./, "") ?? null, birthCirca: circa })
       const m: MemberData = {
         id: store.nextId(),
         treeId: tree.id,
         name: key[0].toUpperCase() + key.slice(1),
         nickname: null,
         gender,
-        birthDate: birth ? new Date(birth) : null,
+        birthYear: cols.birthYear ?? null,
+        birthMonth: cols.birthMonth ?? null,
+        birthDay: cols.birthDay ?? null,
+        birthCirca: circa,
+        deathYear: null,
+        deathMonth: null,
+        deathDay: null,
+        deathCirca: false,
+        deceased: false,
+        birthDate: (cols.birthDate as Date | null) ?? null,
         deathDate: null,
         notes: null,
         photoUrl: null,

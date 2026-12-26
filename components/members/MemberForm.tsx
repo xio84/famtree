@@ -4,6 +4,8 @@ import { useState } from "react"
 import type { MemberFormValues } from "@/types"
 import { Gender } from "@/app/generated/prisma/enums"
 import { PhotoUpload } from "./PhotoUpload"
+import { PartialDateInput } from "./PartialDateInput"
+import { isValidDateInput } from "@/lib/family/dates"
 
 interface MemberFormProps {
   defaultValues?: Partial<MemberFormValues>
@@ -23,11 +25,13 @@ export function MemberForm({
     nickname: defaultValues?.nickname ?? "",
     gender: defaultValues?.gender ?? Gender.UNKNOWN,
     birthDate: defaultValues?.birthDate ?? "",
+    birthCirca: defaultValues?.birthCirca ?? false,
     deathDate: defaultValues?.deathDate ?? "",
+    deathCirca: defaultValues?.deathCirca ?? false,
     notes: defaultValues?.notes ?? "",
     photoUrl: defaultValues?.photoUrl ?? "",
   })
-  const [deceased, setDeceased] = useState(!!defaultValues?.deathDate)
+  const [deceased, setDeceased] = useState(!!defaultValues?.deceased || !!defaultValues?.deathDate)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -37,6 +41,11 @@ export function MemberForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    for (const [label, v] of [["Birth date", values.birthDate], ["Death date", deceased ? values.deathDate : ""]])
+      if (!isValidDateInput(v)) {
+        setError(`${label}: enter a 4-digit year, and a real day for the month.`)
+        return
+      }
     setLoading(true)
     setError(null)
     try {
@@ -46,7 +55,10 @@ export function MemberForm({
         gender: values.gender,
         // "" clears a field on edit; the API stores it as empty.
         birthDate: values.birthDate ?? "",
+        birthCirca: !!values.birthDate && !!values.birthCirca,
         deathDate: deceased ? (values.deathDate ?? "") : "",
+        deathCirca: deceased && !!values.deathDate && !!values.deathCirca,
+        deceased,
         notes: values.notes ?? "",
         photoUrl: values.photoUrl ?? "",
       }
@@ -99,15 +111,12 @@ export function MemberForm({
         </select>
       </div>
 
-      <div>
-        <label className="block text-xs font-medium text-gray-700 mb-1">Birth date</label>
-        <input
-          type="date"
-          value={values.birthDate ?? ""}
-          onChange={(e) => set("birthDate", e.target.value)}
-          className={inputCls}
-        />
-      </div>
+      <PartialDateInput
+        label="Birth date (leave day or month empty if unknown)"
+        value={values.birthDate ?? ""}
+        circa={!!values.birthCirca}
+        onChange={(v, circa) => setValues((prev) => ({ ...prev, birthDate: v, birthCirca: circa }))}
+      />
 
       <div>
         <label className="flex items-center gap-2 text-xs font-medium text-gray-700">
@@ -124,12 +133,11 @@ export function MemberForm({
         </label>
         {deceased && (
           <div className="mt-2">
-            <label className="block text-xs font-medium text-gray-700 mb-1">Death date</label>
-            <input
-              type="date"
+            <PartialDateInput
+              label="Death date (optional)"
               value={values.deathDate ?? ""}
-              onChange={(e) => set("deathDate", e.target.value)}
-              className={inputCls}
+              circa={!!values.deathCirca}
+              onChange={(v, circa) => setValues((prev) => ({ ...prev, deathDate: v, deathCirca: circa }))}
             />
           </div>
         )}

@@ -7,6 +7,16 @@ export interface MemberData {
   treeId: string
   name: string
   nickname: string | null
+  birthYear: number | null
+  birthMonth: number | null
+  birthDay: number | null
+  birthCirca: boolean
+  deathYear: number | null
+  deathMonth: number | null
+  deathDay: number | null
+  deathCirca: boolean
+  deceased: boolean
+  /** Sortable stand-ins; see lib/family/dates.ts. */
   birthDate: Date | null
   deathDate: Date | null
   gender: Gender
@@ -41,8 +51,12 @@ export interface TreeData {
 export interface MemberFormValues {
   name: string
   nickname?: string
+  /** "YYYY", "YYYY-MM" or "YYYY-MM-DD"; "" clears. */
   birthDate?: string
+  birthCirca?: boolean
   deathDate?: string
+  deathCirca?: boolean
+  deceased?: boolean
   gender: Gender
   notes?: string
   photoUrl?: string | null

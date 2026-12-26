@@ -39,6 +39,10 @@ export function loadOAuthConfig(env: Record<string, string | undefined> = proces
   if (secret.length < 32) throw new Error("Set MCP_SIGNING_SECRET (or AUTH_SECRET), at least 32 characters")
   const issuer = (env.MCP_PUBLIC_URL || env.AUTH_URL || "").replace(/\/+$/, "")
   if (!/^https?:\/\//.test(issuer)) throw new Error("Set MCP_PUBLIC_URL (or AUTH_URL) to the app's public URL")
+  // Tokens travel in headers: anything but a loopback test needs HTTPS.
+  const origin = new URL(issuer)
+  if (origin.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname))
+    throw new Error("MCP_PUBLIC_URL (or AUTH_URL) must be an https:// address for the MCP server")
   const token = env.MCP_STATIC_TOKEN?.trim()
   if (token && token.length < 32) throw new Error("MCP_STATIC_TOKEN must be at least 32 characters")
   return {
@@ -48,8 +52,8 @@ export function loadOAuthConfig(env: Record<string, string | undefined> = proces
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean),
-    accessTtl: Number(env.MCP_ACCESS_TOKEN_TTL_SECONDS || 3600),
-    refreshTtl: Number(env.MCP_REFRESH_TOKEN_TTL_SECONDS || 30 * 24 * 3600),
+    accessTtl: Number(env.MCP_ACCESS_TOKEN_TTL_SECONDS) || 3600,
+    refreshTtl: Number(env.MCP_REFRESH_TOKEN_TTL_SECONDS) || 30 * 24 * 3600,
     staticToken:
       token && env.MCP_STATIC_TOKEN_EMAIL
         ? {
@@ -181,13 +185,28 @@ export function parseAuthorize(
   }
 }
 
+const CODE_TTL = 300
+
+/**
+ * Codes already exchanged, so each works once. Kept in memory: enough for the
+ * single app container; a restart forgets them, but they expire in 5 minutes.
+ */
+const usedCodes = new Map<string, number>()
+function claimCode(jti: string | undefined, exp: number | undefined) {
+  const t = now()
+  for (const [k, e] of usedCodes) if (e < t) usedCodes.delete(k)
+  if (!jti || usedCodes.has(jti)) return false
+  usedCodes.set(jti, exp ?? t + CODE_TTL)
+  return true
+}
+
 /** After the person approves: the redirect back to the client, with a code. */
 export function issueCode(cfg: OAuthConfig, req: AuthorizeRequest, userId: string, allowWrite: boolean) {
   const scopes = allowWrite ? req.scopes : req.scopes.filter((s) => s !== SCOPE_WRITE)
   const code = new Signer(cfg.secret).sign(
     "code",
-    { cid: req.clientId, ru: req.redirectUri, cc: req.codeChallenge, sub: userId, sc: scopes },
-    300
+    { cid: req.clientId, ru: req.redirectUri, cc: req.codeChallenge, sub: userId, sc: scopes, jti: crypto.randomUUID() },
+    CODE_TTL
   )
   const u = new URL(req.redirectUri)
   u.searchParams.set("code", code)
@@ -218,7 +237,7 @@ export function exchangeToken(cfg: OAuthConfig, form: URLSearchParams): TokenRes
   let scopes: string[]
   let clientId: string
   if (grant === "authorization_code") {
-    const code = signer.verify<{ cid: string; ru: string; cc: string; sub: string; sc: string[] }>(
+    const code = signer.verify<{ cid: string; ru: string; cc: string; sub: string; sc: string[]; jti: string }>(
       "code",
       form.get("code")
     )
@@ -228,6 +247,7 @@ export function exchangeToken(cfg: OAuthConfig, form: URLSearchParams): TokenRes
     const verifier = form.get("code_verifier") ?? ""
     const challenge = crypto.createHash("sha256").update(verifier).digest("base64url")
     if (!verifier || challenge !== code.cc) return bad("invalid_grant", "PKCE check failed.")
+    if (!claimCode(code.jti, code.exp)) return bad("invalid_grant", "The code was already used.")
     ;({ sub, sc: scopes, cid: clientId } = code)
   } else if (grant === "refresh_token") {
     const rt = signer.verify<{ sub: string; sc: string[]; cid: string }>("refresh", form.get("refresh_token"))

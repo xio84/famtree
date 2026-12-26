@@ -58,6 +58,40 @@ claude mcp add --transport http famtree https://<your famtree host>/api/mcp \
   --header "Authorization: Bearer <MCP_STATIC_TOKEN>"
 ```
 
+## Security
+
+- **Every call needs a token.** No token, a forged one, or one signed with an
+  old secret gets 401. Tokens are HMAC-signed, so they can't be guessed.
+- **Only people who can sign in to famtree can connect**: an `ADMIN_EMAILS`
+  address or one on the Settings allowlist. This is checked again on every
+  call, so removing someone from the allowlist cuts their MCP access at once.
+- **Each person only ever reaches their own trees.** Every read and write
+  goes through the same ownership check as the web app.
+- **Read-only by default for tokens you don't approve for editing.** The
+  editing tools don't exist on a read-only connection.
+- **Sign-in can only return to allowed addresses** (Claude's callbacks and
+  localhost), uses PKCE, and each approval code works once and expires in 5
+  minutes. The approval page can't be shown inside another site's frame.
+- **HTTPS is required.** The MCP refuses to start on a plain `http://`
+  address other than localhost.
+- **Nothing is stored server-side**: no token table. Access tokens last 1
+  hour, refresh tokens 30 days. To sign every connector out at once, change
+  `MCP_SIGNING_SECRET` (or `AUTH_SECRET` if you didn't set one) and restart.
+  There's no per-connector revoke.
+
+Before exposing it:
+
+1. Serve famtree over HTTPS with `AUTH_URL` set to the https address.
+2. Keep the allowlist to people you trust; each of them gets MCP access to
+   their own trees (not yours).
+3. Only press Allow on the approval page right after you started connecting
+   Claude yourself. A link someone sends you could be for their Claude.
+4. Leave `MCP_STATIC_TOKEN` empty unless you use Claude Code; if you set it,
+   use 32+ random characters and keep `MCP_STATIC_TOKEN_WRITE=false` unless
+   you need edits.
+5. There's no built-in rate limit. If the app is public, add one at your
+   reverse proxy for `/api/mcp` and `/api/oauth/*`.
+
 ## Settings
 
 | Variable | Default | |

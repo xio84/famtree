@@ -77,6 +77,19 @@ model Member {
   tree      Tree           @relation(fields: [treeId], references: [id], onDelete: Cascade)
   name      String
   nickname  String?
+  /// Partly known dates: year, year + month, or a full date; circa = approximate.
+  birthYear  Int?
+  birthMonth Int?
+  birthDay   Int?
+  birthCirca Boolean @default(false)
+  deathYear  Int?
+  deathMonth Int?
+  deathDay   Int?
+  deathCirca Boolean @default(false)
+  /// Died, with or without a known date.
+  deceased   Boolean @default(false)
+  /// Sortable stand-ins for the dates above (missing parts = 1st / January),
+  /// kept in sync by the app.
   birthDate DateTime?
   deathDate DateTime?
   gender    Gender         @default(UNKNOWN)

@@ -1,8 +1,6 @@
 import type { MemberData, RelationshipData } from "@/types"
-import type { FamilyStore, PersonInput, TreeInfo, TreeSnapshot } from "./store"
+import type { FamilyStore, MemberColumns, TreeInfo, TreeSnapshot } from "./store"
 import type { LinkInput } from "./validate"
-
-const toDate = (s: string | null | undefined) => (s ? new Date(s) : null)
 
 /** In-memory FamilyStore for tests and local experiments. */
 export class MemoryStore implements FamilyStore {
@@ -59,18 +57,27 @@ export class MemoryStore implements FamilyStore {
     return t ? t.id : null
   }
 
-  async createMember(treeId: string, d: PersonInput) {
+  async createMember(treeId: string, d: MemberColumns & { name: string }) {
     const now = new Date()
     const m: MemberData = {
       id: this.nextId(),
       treeId,
       name: d.name,
-      nickname: d.nickname ?? null,
-      gender: d.gender ?? "UNKNOWN",
-      birthDate: toDate(d.birthDate),
-      deathDate: toDate(d.deathDate),
-      notes: d.notes ?? null,
-      photoUrl: d.photoUrl ?? null,
+      nickname: null,
+      gender: "UNKNOWN",
+      birthYear: null,
+      birthMonth: null,
+      birthDay: null,
+      birthCirca: false,
+      deathYear: null,
+      deathMonth: null,
+      deathDay: null,
+      deathCirca: false,
+      deceased: false,
+      birthDate: null,
+      deathDate: null,
+      notes: null,
+      photoUrl: null,
       x: null,
       y: null,
       archived: false,
@@ -78,19 +85,17 @@ export class MemoryStore implements FamilyStore {
       updatedAt: now,
     }
     this.members.push(m)
-    return m
+    return this.updateMember(m.id, d)
   }
 
-  async updateMember(memberId: string, d: Partial<PersonInput>) {
+  async updateMember(memberId: string, d: MemberColumns) {
     const m = this.members.find((x) => x.id === memberId)
     if (!m) throw new Error("not found")
-    if (d.name !== undefined) m.name = d.name
-    if (d.nickname !== undefined) m.nickname = d.nickname
-    if (d.gender !== undefined) m.gender = d.gender
-    if (d.birthDate !== undefined) m.birthDate = toDate(d.birthDate)
-    if (d.deathDate !== undefined) m.deathDate = toDate(d.deathDate)
-    if (d.notes !== undefined) m.notes = d.notes
-    if (d.photoUrl !== undefined) m.photoUrl = d.photoUrl
+    for (const [k, v] of Object.entries(d)) {
+      if (v === undefined) continue
+      const value = (k === "birthDate" || k === "deathDate") && v ? new Date(v as Date) : v
+      ;(m as unknown as Record<string, unknown>)[k] = value === "" ? null : value
+    }
     m.updatedAt = new Date()
     return m
   }

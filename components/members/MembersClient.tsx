@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useMembers } from "@/hooks/useMembers"
 import { MemberForm } from "./MemberForm"
 import Link from "next/link"
+import { lifeSpan } from "@/lib/family/dates"
 
 interface MembersClientProps {
   initialTrees: { id: string; name: string }[]
@@ -59,8 +60,8 @@ export function MembersClient({ initialTrees }: MembersClientProps) {
               )}
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-gray-900 truncate">{m.name}</p>
-                {m.birthDate && (
-                  <p className="text-xs text-gray-400">{new Date(m.birthDate).getFullYear()}</p>
+                {lifeSpan(m) && (
+                  <p className="text-xs text-gray-400">{lifeSpan(m)}</p>
                 )}
               </div>
               <div className="flex gap-2">

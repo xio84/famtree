@@ -77,7 +77,8 @@ test("person details and relationship to me", async () => {
   const r = await f.service.relationship(t, "mertuaP")
   assert.equal(r.kinship?.id, "Ibu mertua")
   const r2 = await f.service.relationship(t, "sepupu", "anak")
-  assert.equal(r2.kinship?.en, "Cousin Once Removed")
+  assert.equal(r2.kinship?.en, "Father's Cousin")
+  assert.equal(r2.kinship?.formal, "Cousin Once Removed")
 })
 
 test("relationship needs to know who 'me' is", async () => {
@@ -114,4 +115,34 @@ test("removing 'me' clears the self pointer", async () => {
   await f.service.removePerson(f.tree.id, f.ids.me)
   assert.equal(f.tree.selfMemberId, null)
   assert.ok(!f.graph().has(f.ids.me))
+})
+
+test("partial and approximate dates through the service", async () => {
+  const f = family().person("parent", "F")
+  const t = f.tree.id
+  const safrizal = await f.service.addPerson(t, { name: "Safrizal", gender: "MALE", birthDate: "1948", birthCirca: true, deceased: true }, { personId: f.ids.parent, as: "child" })
+  const sum = await f.service.addPerson(t, { name: "Muhammad Sum", gender: "MALE", birthDate: "1955", deathDate: "2026-12" }, { personId: f.ids.parent, as: "child" })
+  const rahman = await f.service.addPerson(t, { name: "Rahmansyah", gender: "MALE", birthDate: "1951-03-03", birthCirca: true }, { personId: f.ids.parent, as: "child" })
+
+  const p = await f.service.person(t, safrizal.id)
+  assert.equal(p.birthDate, "1948")
+  assert.equal(p.birthCirca, true)
+  assert.equal(p.deceased, true)
+  assert.equal(p.deathDate, null)
+  assert.equal(p.lifespan, "b. c. 1948, deceased")
+  assert.equal((await f.service.person(t, sum.id)).lifespan, "1955 – Dec 2026")
+  assert.equal((await f.service.person(t, rahman.id)).lifespan, "b. c. 3 Mar 1951")
+
+  // Older/younger from partial years: Safrizal (c.1948) is Sum's kakak.
+  const r = await f.service.relationship(t, "Safrizal", "Muhammad Sum")
+  assert.equal(r.kinship?.id, "Kakak laki-laki")
+
+  // Update: narrow a year to a month, then mark alive again.
+  await f.service.updatePerson(t, sum.id, { birthDate: "1955-08" })
+  const s2 = await f.service.person(t, sum.id)
+  assert.equal(s2.birthDate, "1955-08")
+  assert.equal(s2.deathDate, "2026-12") // untouched
+  await f.service.updatePerson(t, sum.id, { deceased: false })
+  assert.equal((await f.service.person(t, sum.id)).deceased, false)
+  await assert.rejects(() => f.service.updatePerson(t, sum.id, { birthDate: "1955-02-30" }), /real date/)
 })

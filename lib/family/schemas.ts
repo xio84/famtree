@@ -1,9 +1,9 @@
 import { z } from "zod"
+import { isValidDateInput } from "./dates"
 
 const date = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
-  .or(z.literal(""))
+  .refine(isValidDateInput, "Use YYYY, YYYY-MM or YYYY-MM-DD with a real date")
   .nullable()
   .optional()
 
@@ -13,7 +13,10 @@ export const personFields = {
   nickname: z.string().max(100).nullable().optional(),
   gender: z.enum(["MALE", "FEMALE", "UNKNOWN"]).optional(),
   birthDate: date,
+  birthCirca: z.boolean().optional(),
   deathDate: date,
+  deathCirca: z.boolean().optional(),
+  deceased: z.boolean().optional(),
   notes: z.string().max(5000).nullable().optional(),
   photoUrl: z.string().url().or(z.literal("")).nullable().optional(),
 }

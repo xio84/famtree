@@ -4,6 +4,7 @@ import { useContext } from "react"
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react"
 import type { PersonNodeData } from "@/lib/family/flow"
 import { FocusPersonContext } from "./treeContext"
+import { isDeceased, lifeSpan } from "@/lib/family/dates"
 
 const STYLES_BY_GENDER = {
   MALE: {
@@ -43,7 +44,7 @@ export function PersonNode({ data, selected }: NodeProps<Node<PersonNodeData>>) 
   return (
     <div
       className={`${styles.bg} relative rounded-xl shadow border-2 ${border} px-4 py-3 flex flex-col items-center justify-center gap-1 w-36 h-28 cursor-pointer transition ${
-        member.deathDate ? "opacity-80" : ""
+        isDeceased(member) ? "opacity-80" : ""
       } ${isSelf ? "ring-2 ring-amber-400 ring-offset-2" : ""}`}
     >
       {isSelf && (
@@ -85,12 +86,7 @@ export function PersonNode({ data, selected }: NodeProps<Node<PersonNodeData>>) 
       <span className="text-xs font-semibold text-gray-900 text-center leading-tight truncate w-full">
         {member.name}
       </span>
-      {member.birthDate && (
-        <span className="text-[10px] text-gray-500">
-          {new Date(member.birthDate).getFullYear()}
-          {member.deathDate ? `–${new Date(member.deathDate).getFullYear()}` : ""}
-        </span>
-      )}
+      {lifeSpan(member) && <span className="text-[10px] text-gray-500">{lifeSpan(member)}</span>}
       <Handle id="parent-bottom" type="source" position={Position.Bottom} className="!bg-gray-400" />
     </div>
   )

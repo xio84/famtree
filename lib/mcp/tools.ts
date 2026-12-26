@@ -177,8 +177,11 @@ export function buildFamilyServer(service: FamilyService, opts: { canWrite: bool
   const fields = {
     nickname: personFields.nickname.describe("What people call them, e.g. Kak Oi."),
     gender: personFields.gender,
-    birthDate: personFields.birthDate.describe("YYYY-MM-DD"),
-    deathDate: personFields.deathDate.describe("YYYY-MM-DD, for someone who has died."),
+    birthDate: personFields.birthDate.describe('As much as is known: "1951", "1951-03" or "1951-03-03". Empty clears it.'),
+    birthCirca: personFields.birthCirca.describe("True when the birth date is approximate (circa)."),
+    deathDate: personFields.deathDate.describe('Same format as birthDate. Setting it marks the person as deceased.'),
+    deathCirca: personFields.deathCirca.describe("True when the death date is approximate."),
+    deceased: personFields.deceased.describe("True for someone who has died, even with no known date. False clears the death date."),
     notes: personFields.notes,
   }
 

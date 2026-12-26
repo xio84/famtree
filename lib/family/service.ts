@@ -1,6 +1,7 @@
 import type { MemberData, RelativeKind } from "@/types"
 import { FamilyGraph } from "./graph"
 import { describeKinship, type Kinship } from "./kinship"
+import { birthOf, dateColumnsFromInput, deathOf, formatPartial, isDeceased, toDateInput } from "./dates"
 import type { FamilyStore, PersonInput, TreeInfo, TreeSnapshot } from "./store"
 import { validateLink, type LinkInput } from "./validate"
 
@@ -19,8 +20,14 @@ export interface PersonSummary {
   name: string
   nickname: string | null
   gender: MemberData["gender"]
+  /** "YYYY", "YYYY-MM" or "YYYY-MM-DD", as much as is known. */
   birthDate: string | null
+  birthCirca: boolean
   deathDate: string | null
+  deathCirca: boolean
+  deceased: boolean
+  /** Readable: "b. c. 1948, deceased", "3 Mar 1951 – Dec 2026". */
+  lifespan: string
 }
 
 export interface PersonDetails extends PersonSummary {
@@ -37,16 +44,41 @@ export interface PersonDetails extends PersonSummary {
 
 const ME = /^(me|myself|saya|aku)$/i
 
-const day = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : null)
-
 export function summarize(m: MemberData): PersonSummary {
+  const b = birthOf(m)
+  const d = deathOf(m)
+  const dead = isDeceased(m)
+  const lifespan =
+    b && d
+      ? `${formatPartial(b)} – ${formatPartial(d)}`
+      : b
+        ? `b. ${formatPartial(b)}${dead ? ", deceased" : ""}`
+        : d
+          ? `d. ${formatPartial(d)}`
+          : dead
+            ? "deceased"
+            : ""
   return {
     id: m.id,
     name: m.name,
     nickname: m.nickname ?? null,
     gender: m.gender,
-    birthDate: day(m.birthDate),
-    deathDate: day(m.deathDate),
+    birthDate: b ? toDateInput(b) : null,
+    birthCirca: b?.circa ?? false,
+    deathDate: d ? toDateInput(d) : null,
+    deathCirca: d?.circa ?? false,
+    deceased: dead,
+    lifespan,
+  }
+}
+
+/** Person input → columns to store, with dates checked and split. */
+function toColumns(input: Partial<PersonInput>, current?: MemberData) {
+  const { birthDate, birthCirca, deathDate, deathCirca, deceased, ...plain } = input
+  try {
+    return { ...plain, ...dateColumnsFromInput({ birthDate, birthCirca, deathDate, deathCirca, deceased }, current) }
+  } catch (e) {
+    throw new FamilyError(e instanceof Error ? e.message : "Invalid date.")
   }
 }
 
@@ -188,7 +220,7 @@ export class FamilyService {
     if (!input.name?.trim()) throw new FamilyError("A name is required.")
     let anchor: MemberData | undefined
     if (relateTo) anchor = await this.resolvePerson(treeId, relateTo.personId)
-    const created = await this.store.createMember(treeId, { ...input, name: input.name.trim() })
+    const created = await this.store.createMember(treeId, { ...toColumns(input), name: input.name.trim() })
     if (anchor && relateTo) {
       try {
         await this.relate(treeId, anchor.id, relateTo.as, created.id)
@@ -203,7 +235,7 @@ export class FamilyService {
   async updatePerson(treeId: string, ref: string, input: Partial<PersonInput>) {
     const m = await this.resolvePerson(treeId, ref)
     if (input.name !== undefined && !input.name.trim()) throw new FamilyError("A name is required.")
-    return this.store.updateMember(m.id, input)
+    return this.store.updateMember(m.id, toColumns(input, m))
   }
 
   async removePerson(treeId: string, ref: string) {

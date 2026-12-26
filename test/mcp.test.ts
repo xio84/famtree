@@ -210,3 +210,41 @@ test("HTTP endpoint: no token is 401 with metadata; read token can't edit; write
   assert.equal(added.result.isError, undefined)
   assert.ok(f.graph().siblingsOf(f.ids.me).some((id) => f.graph().get(id)!.name === "Baru"))
 })
+
+test("security: HTTPS required, codes work once, pages can't be framed", async () => {
+  assert.throws(() => loadOAuthConfig({ ...env, MCP_PUBLIC_URL: "http://famtree.example.com" }), /https/)
+  assert.throws(() => loadOAuthConfig({ ...env, MCP_PUBLIC_URL: "http://203.0.113.5:7777" }), /https/)
+  assert.doesNotThrow(() => loadOAuthConfig({ ...env, MCP_PUBLIC_URL: "http://localhost:3000" }))
+  assert.throws(() => loadOAuthConfig({ ...env, MCP_SIGNING_SECRET: "short", AUTH_SECRET: "" }), /32/)
+  assert.throws(() => loadOAuthConfig({ ...env, MCP_STATIC_TOKEN: "too-short" }), /32/)
+
+  const cfg = loadOAuthConfig(env)
+  const verifier = "w".repeat(43)
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url")
+  const code = new URL(
+    issueCode(cfg, { clientId: "c", redirectUri: "https://claude.ai/api/mcp/auth_callback", codeChallenge: challenge, scopes: [SCOPE_READ] }, USER, false)
+  ).searchParams.get("code")!
+  const form = () => new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier })
+  assert.equal(exchangeToken(cfg, form()).status, 200)
+  const again = exchangeToken(cfg, form())
+  assert.equal(again.status, 400)
+  assert.match(String((again.body as { error_description?: string }).error_description), /already used/)
+
+  const { default: nextConfig } = await import("@/next.config")
+  const rules = await nextConfig.headers!()
+  const all = rules.find((r) => r.source === "/:path*")!.headers
+  assert.ok(all.some((h) => h.key === "Content-Security-Policy" && h.value.includes("frame-ancestors 'none'")))
+  assert.ok(all.some((h) => h.key === "X-Frame-Options" && h.value === "DENY"))
+})
+
+test("MCP: add and read partial dates", async () => {
+  const { call } = await connect(true)
+  await call("add_person", { name: "Zainal Abidin", gender: "MALE", birthDate: "1953", birthCirca: true, deceased: true, relative_of: "nenekB", as: "child" })
+  const p = await call("get_person", { person: "Zainal" })
+  assert.equal(p.data.birthDate, "1953")
+  assert.equal(p.data.birthCirca, true)
+  assert.equal(p.data.deceased, true)
+  assert.equal(p.data.lifespan, "b. c. 1953, deceased")
+  const bad = await call("update_person", { person: "Zainal", birthDate: "1953-13" })
+  assert.ok(bad.error)
+})

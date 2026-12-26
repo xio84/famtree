@@ -17,10 +17,10 @@ export function validateLink(graph: FamilyGraph, input: LinkInput): string | nul
     if (parentId === childId) return "A person can't be their own parent."
     if (graph.isParent(parentId, childId))
       return `${name(parentId)} is already a parent of ${name(childId)}.`
-    if (graph.parentsOf(childId).length >= 2)
-      return `${name(childId)} already has two parents. Remove one first.`
     if (graph.isAncestor(childId, parentId))
       return `${name(childId)} is an ancestor of ${name(parentId)}, so they can't be their child.`
+    if (graph.parentsOf(childId).length >= 2)
+      return `${name(childId)} already has two parents. Remove one first.`
     if (graph.areSpouses(parentId, childId))
       return `${name(parentId)} and ${name(childId)} are married, so one can't be the other's child.`
     return null

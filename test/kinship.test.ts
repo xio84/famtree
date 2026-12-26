@@ -75,9 +75,17 @@ test("spouse and in-laws", () => {
   assert.equal(rel("menantu").id, "Menantu")
   assert.equal(rel("besan").en, "Co-father-in-law")
   assert.equal(rel("besan").id, "Besan")
-  assert.equal(rel("istriOm").en, "Aunt (by marriage)")
+  assert.equal(rel("istriOm").en, "Aunt by marriage")
   assert.equal(rel("istriOm").id, "Tante")
   assert.equal(rel("istriOm").path, "your mother's younger brother's wife")
+  // Married to a parent's older sibling: Pakde/Bude.
+  const t = family()
+    .person("dad", "M", "1960-01-01").person("aunt", "F", "1955-01-01").person("g", "M")
+    .person("husband", "M", "1954-01-01").person("me", "M")
+    .parents("dad", "g").parents("aunt", "g").parents("me", "dad").married("aunt", "husband")
+  const k = describeKinship(t.graph(), t.ids.me, t.ids.husband)!
+  assert.equal(k.en, "Uncle by marriage")
+  assert.equal(k.id, "Pakde")
   assert.equal(rel("ani", "wife").en, "Mother-in-law")
 })
 

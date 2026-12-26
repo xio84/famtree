@@ -37,6 +37,13 @@ services:
       STORAGE_BUCKET: ${STORAGE_BUCKET}
       STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL}
       ADMIN_EMAILS: ${ADMIN_EMAILS}
+      # MCP server at /api/mcp (see docs/MCP.md). All optional: signing falls
+      # back to AUTH_SECRET and the public URL to AUTH_URL.
+      MCP_SIGNING_SECRET: ${MCP_SIGNING_SECRET:-}
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
+      MCP_STATIC_TOKEN: ${MCP_STATIC_TOKEN:-}
+      MCP_STATIC_TOKEN_EMAIL: ${MCP_STATIC_TOKEN_EMAIL:-}
+      MCP_STATIC_TOKEN_WRITE: ${MCP_STATIC_TOKEN_WRITE:-false}
     ports:
       - "7777:3000"
 

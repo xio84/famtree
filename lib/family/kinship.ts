@@ -275,15 +275,19 @@ function marriageRelation(graph: FamilyGraph, steps: Step[]): Kinship | null {
         "Besan"
       )
     case "PBS":
-    case "SPB":
+    case "SPB": {
+      // Married to a parent's older sibling: Pakde/Bude, like the sibling.
+      const sib = pattern === "PBS" ? steps[1] : null
+      const older = sib ? olderThan(graph, sib.to, sib.from) : null
       return make(
-        `${pick(g, "Uncle", "Aunt", "Aunt/Uncle")} (by marriage)`,
-        pick(g, "Om", "Tante", "Om/Tante")
+        `${pick(g, "Uncle", "Aunt", "Aunt/Uncle")} by marriage`,
+        older ? pick(g, "Pakde", "Bude", "Pakde/Bude") : pick(g, "Om", "Tante", "Om/Tante")
       )
+    }
     case "BCS":
     case "SBC":
       return make(
-        `${pick(g, "Nephew", "Niece", "Niece/Nephew")} (by marriage)`,
+        `${pick(g, "Nephew", "Niece", "Niece/Nephew")} by marriage`,
         "Keponakan"
       )
     case "SBS":

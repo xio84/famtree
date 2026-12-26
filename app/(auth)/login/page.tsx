@@ -2,7 +2,18 @@ import { signIn } from "@/lib/auth"
 
 const isDev = process.env.NODE_ENV !== "production"
 
-export default function LoginPage() {
+/** Only same-site paths, so the login can't be used to bounce people elsewhere. */
+function safeCallback(v: string | string[] | undefined) {
+  const s = Array.isArray(v) ? v[0] : v
+  return s && s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\") ? s : "/tree"
+}
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const redirectTo = safeCallback((await searchParams).callbackUrl)
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
       <div className="bg-white rounded-2xl shadow-md p-10 w-full max-w-sm text-center">
@@ -11,7 +22,7 @@ export default function LoginPage() {
         <form
           action={async () => {
             "use server"
-            await signIn("google", { redirectTo: "/tree" })
+            await signIn("google", { redirectTo })
           }}
         >
           <button
@@ -44,7 +55,7 @@ export default function LoginPage() {
           <form
             action={async () => {
               "use server"
-              await signIn("dev", { redirectTo: "/tree" })
+              await signIn("dev", { redirectTo })
             }}
             className="mt-3"
           >

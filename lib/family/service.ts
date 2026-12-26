@@ -35,6 +35,8 @@ export interface PersonDetails extends PersonSummary {
   relationToMe: Kinship | null
 }
 
+const ME = /^(me|myself|saya|aku)$/i
+
 const day = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : null)
 
 export function summarize(m: MemberData): PersonSummary {
@@ -105,11 +107,17 @@ export class FamilyService {
     return hits.map(summarize)
   }
 
-  /** Finds exactly one person by id, or by a name that matches one person. */
+  /**
+   * Finds exactly one person by id, by a name or nickname that matches one
+   * person, or "me" (also "saya"/"aku") for the tree's own person.
+   */
   async resolvePerson(treeId: string, ref: string): Promise<MemberData> {
     const { snap } = await this.graph(treeId)
     const byId = snap.members.find((m) => m.id === ref)
     if (byId) return byId
+    const isMe = ME.test(ref.trim())
+    const me = isMe ? snap.members.find((m) => m.id === snap.tree.selfMemberId) : undefined
+    if (me) return me
     const words = fold(ref).split(" ").filter(Boolean)
     if (words.length === 0) throw new FamilyError("Say who you mean.")
     const exact = snap.members.filter(
@@ -120,6 +128,8 @@ export class FamilyService {
       words.every((w) => fold(`${m.name} ${m.nickname ?? ""}`).includes(w))
     )
     if (hits.length === 1) return hits[0]
+    if (hits.length === 0 && isMe)
+      throw new FamilyError("I don't know who you are in this tree yet. Set yourself first (\"This is me\").")
     if (hits.length === 0) throw new FamilyError(`No one in this tree matches "${ref}".`, 404)
     throw new FamilyError(
       `"${ref}" matches ${hits.length} people: ${hits

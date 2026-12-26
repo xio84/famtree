@@ -1,37 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# famtree
 
-## Getting Started
+A private family tree: Next.js, Postgres (Prisma), Google sign-in with an
+allowlist, photos on S3-compatible storage.
 
-First, run the development server:
+## What it does
+
+- **Tree view** laid out automatically: generations on rows, spouses side by
+  side (someone with two spouses sits between them), children under their
+  parents, siblings oldest to youngest. In-law families are placed beside the
+  marriage. **Lines never cross**: every line is checked before it's drawn, and
+  a link that can't be drawn cleanly shows as a small badge on the person
+  ("Child of …", "Also married to …") that jumps to them.
+- **Editing relationships** from the person panel: link someone already in
+  the tree as their parent, child, spouse or sibling, add a new relative in
+  one step, or remove a link. Impossible links are refused (a third parent,
+  someone becoming their own ancestor). Making two people siblings gives them
+  the same parents. You can also drag between the dots on the tree.
+- **How you're related**, once you mark yourself with "This is me": English
+  and Indonesian names (Pakde/Bude, Om/Tante, Kakak/Adik, Sepupu, Keponakan,
+  Cucu, Mertua, Menantu, Ipar, Besan, tiri…) plus the chain, e.g.
+  "your mother's older sister / kakak perempuan ibu".
+- **MCP server** at `/api/mcp` so Claude can look people up, explain
+  relationships and edit the tree. See [docs/MCP.md](docs/MCP.md).
+
+## Develop
 
 ```bash
+npm install
+npx prisma migrate deploy   # needs DATABASE_URL
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm test                    # kinship, editing rules, layout, MCP
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# famtree
+Code map: `lib/family/` holds the family logic (graph, kinship, validation,
+service, layout); API routes and the MCP tools both go through
+`lib/family/service.ts`.

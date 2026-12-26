@@ -1,64 +1,58 @@
 "use client"
 
 import { useState } from "react"
-import type { MemberFormValues, RelationSelection } from "@/types"
+import type { MemberFormValues } from "@/types"
 import { Gender } from "@/app/generated/prisma/enums"
 import { PhotoUpload } from "./PhotoUpload"
 
 interface MemberFormProps {
   defaultValues?: Partial<MemberFormValues>
-  /** When provided, father/mother/spouse dropdowns are shown. */
-  relationOptions?: { id: string; name: string }[]
-  relationDefaults?: Partial<RelationSelection>
-  onSubmit: (values: MemberFormValues, relations: RelationSelection) => Promise<void>
+  onSubmit: (values: MemberFormValues) => Promise<void>
   onCancel?: () => void
   submitLabel?: string
 }
 
 export function MemberForm({
   defaultValues,
-  relationOptions,
-  relationDefaults,
   onSubmit,
   onCancel,
   submitLabel = "Save",
 }: MemberFormProps) {
   const [values, setValues] = useState<MemberFormValues>({
     name: defaultValues?.name ?? "",
+    nickname: defaultValues?.nickname ?? "",
     gender: defaultValues?.gender ?? Gender.UNKNOWN,
     birthDate: defaultValues?.birthDate ?? "",
     deathDate: defaultValues?.deathDate ?? "",
     notes: defaultValues?.notes ?? "",
     photoUrl: defaultValues?.photoUrl ?? "",
   })
-  const [relations, setRelations] = useState<RelationSelection>({
-    fatherId: relationDefaults?.fatherId ?? "",
-    motherId: relationDefaults?.motherId ?? "",
-    spouseId: relationDefaults?.spouseId ?? "",
-  })
   const [deceased, setDeceased] = useState(!!defaultValues?.deathDate)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   function set<K extends keyof MemberFormValues>(key: K, value: MemberFormValues[K]) {
     setValues((prev) => ({ ...prev, [key]: value }))
-  }
-  function setRelation(key: keyof RelationSelection, value: string) {
-    setRelations((prev) => ({ ...prev, [key]: value }))
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
+    setError(null)
     try {
       const clean: MemberFormValues = {
         name: values.name,
+        nickname: values.nickname ?? "",
         gender: values.gender,
-        birthDate: values.birthDate || undefined,
-        deathDate: values.deathDate || undefined,
-        notes: values.notes || undefined,
-        photoUrl: values.photoUrl || undefined,
+        // "" clears a field on edit; the API stores it as empty.
+        birthDate: values.birthDate ?? "",
+        deathDate: deceased ? (values.deathDate ?? "") : "",
+        notes: values.notes ?? "",
+        photoUrl: values.photoUrl ?? "",
       }
-      await onSubmit(clean, relations)
+      await onSubmit(clean)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save.")
     } finally {
       setLoading(false)
     }
@@ -66,12 +60,6 @@ export function MemberForm({
 
   const inputCls =
     "w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-
-  const relationFields: { key: keyof RelationSelection; label: string }[] = [
-    { key: "fatherId", label: "Father" },
-    { key: "motherId", label: "Mother" },
-    { key: "spouseId", label: "Spouse" },
-  ]
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -85,6 +73,16 @@ export function MemberForm({
           onChange={(e) => set("name", e.target.value)}
           className={inputCls}
           placeholder="First Last"
+        />
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-gray-700 mb-1">Nickname / what you call them</label>
+        <input
+          value={values.nickname ?? ""}
+          onChange={(e) => set("nickname", e.target.value)}
+          className={inputCls}
+          placeholder="e.g. Kak Oi, Tante Rini"
         />
       </div>
 
@@ -137,31 +135,6 @@ export function MemberForm({
         )}
       </div>
 
-      {relationOptions && (
-        <div className="flex flex-col gap-3 border-t border-gray-100 pt-3">
-          <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Family links
-          </span>
-          {relationFields.map(({ key, label }) => (
-            <div key={key}>
-              <label className="block text-xs font-medium text-gray-700 mb-1">{label}</label>
-              <select
-                value={relations[key]}
-                onChange={(e) => setRelation(key, e.target.value)}
-                className={inputCls}
-              >
-                <option value="">— None —</option>
-                {relationOptions.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
-      )}
-
       <div>
         <label className="block text-xs font-medium text-gray-700 mb-1">Notes</label>
         <textarea
@@ -172,6 +145,8 @@ export function MemberForm({
           placeholder="Any additional notes…"
         />
       </div>
+
+      {error && <p className="text-xs text-red-600">{error}</p>}
 
       <div className="flex gap-3 mt-2">
         {onCancel && (

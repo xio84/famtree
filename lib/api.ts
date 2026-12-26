@@ -1,4 +1,16 @@
-import type { MemberFormValues, RelationshipFormValues } from "@/types"
+import type {
+  MemberData,
+  MemberFormValues,
+  RelationshipData,
+  RelationshipFormValues,
+  RelativeKind,
+} from "@/types"
+
+export interface Snapshot {
+  tree: { id: string; name: string; selfMemberId: string | null }
+  members: MemberData[]
+  relationships: RelationshipData[]
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -28,20 +40,38 @@ export const api = {
     create: (name: string) =>
       request("/api/trees", { method: "POST", body: JSON.stringify({ name }) }),
     delete: (id: string) => request(`/api/trees/${id}`, { method: "DELETE" }),
+    setSelf: (id: string, selfMemberId: string | null) =>
+      request(`/api/trees/${id}`, { method: "PATCH", body: JSON.stringify({ selfMemberId }) }),
   },
   members: {
-    list: (treeId: string) =>
-      request<{ members: unknown[]; relationships: unknown[] }>(`/api/members?treeId=${treeId}`),
-    create: (treeId: string, data: MemberFormValues) =>
-      request("/api/members", { method: "POST", body: JSON.stringify({ treeId, ...data }) }),
+    list: (treeId: string) => request<Snapshot>(`/api/members?treeId=${encodeURIComponent(treeId)}`),
+    create: (
+      treeId: string,
+      data: MemberFormValues,
+      relateTo?: { personId: string; as: RelativeKind }
+    ) =>
+      request<MemberData>("/api/members", {
+        method: "POST",
+        body: JSON.stringify({ treeId, ...data, relateTo }),
+      }),
     update: (id: string, data: Partial<MemberFormValues>) =>
-      request(`/api/members/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+      request<MemberData>(`/api/members/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (id: string) => request(`/api/members/${id}`, { method: "DELETE" }),
     get: (id: string) => request(`/api/members/${id}`),
+    /** Makes `otherId` this person's parent, child, spouse or sibling. */
+    relate: (id: string, kind: RelativeKind, otherId: string) =>
+      request<Snapshot & { notes: string[] }>(`/api/members/${id}/relatives`, {
+        method: "POST",
+        body: JSON.stringify({ kind, otherId }),
+      }),
+    unrelate: (id: string, otherId: string) =>
+      request<Snapshot>(`/api/members/${id}/relatives?otherId=${encodeURIComponent(otherId)}`, {
+        method: "DELETE",
+      }),
   },
   relationships: {
     create: (data: RelationshipFormValues) =>
-      request("/api/relationships", { method: "POST", body: JSON.stringify(data) }),
+      request<RelationshipData>("/api/relationships", { method: "POST", body: JSON.stringify(data) }),
     delete: (id: string) =>
       request(`/api/relationships/${id}`, { method: "DELETE" }),
   },

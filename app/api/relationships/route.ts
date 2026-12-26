@@ -1,29 +1,17 @@
-import { auth } from "@/lib/auth"
-import { createRelationship } from "@/lib/db"
 import { z } from "zod"
-import { RelationshipType } from "@/app/generated/prisma/enums"
+import { withFamily, badRequest, readJson } from "@/lib/family/http"
 
 const createSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal(RelationshipType.PARENT_CHILD),
-    parentId: z.string().cuid(),
-    childId: z.string().cuid(),
-  }),
-  z.object({
-    type: z.literal(RelationshipType.SPOUSE),
-    spouse1Id: z.string().cuid(),
-    spouse2Id: z.string().cuid(),
-  }),
+  z.object({ type: z.literal("PARENT_CHILD"), parentId: z.string().min(1), childId: z.string().min(1) }),
+  z.object({ type: z.literal("SPOUSE"), spouse1Id: z.string().min(1), spouse2Id: z.string().min(1) }),
 ])
 
-export async function POST(req: Request) {
-  const session = await auth()
-  if (!session?.user?.id) return new Response("Unauthorized", { status: 401 })
-
-  const body = await req.json()
-  const parsed = createSchema.safeParse(body)
-  if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 400 })
-
-  const rel = await createRelationship(parsed.data)
+/** Adds a link drawn on the tree (drag from one person to another). */
+export const POST = withFamily(async (service, req) => {
+  const parsed = createSchema.safeParse(await readJson(req))
+  if (!parsed.success) return badRequest(z.flattenError(parsed.error))
+  const anyone = parsed.data.type === "PARENT_CHILD" ? parsed.data.parentId : parsed.data.spouse1Id
+  const treeId = await service.treeOfMember(anyone)
+  const rel = await service.link(treeId, parsed.data)
   return Response.json(rel, { status: 201 })
-}
+})

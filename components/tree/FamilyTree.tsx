@@ -14,12 +14,13 @@ import {
 import type { Node, Edge, Connection } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { PersonNode } from "./PersonNode"
-import { JunctionNode } from "./JunctionNode"
+import { PolylineEdge } from "./PolylineEdge"
 import { TreeControls } from "./TreeControls"
-import { CycleSpouseContext } from "./treeContext"
-import { NODE_W, NODE_H } from "@/lib/tree-utils"
+import { FocusPersonContext } from "./treeContext"
+import { NODE_W, NODE_H } from "@/lib/family/flow"
 
-const nodeTypes = { person: PersonNode, junction: JunctionNode }
+const nodeTypes = { person: PersonNode }
+const edgeTypes = { polyline: PolylineEdge }
 
 interface FamilyTreeProps {
   nodes: Node[]
@@ -28,7 +29,8 @@ interface FamilyTreeProps {
   focusToken?: number
   onNodeClick?: (memberId: string) => void
   onConnect?: (connection: Connection) => void
-  onCycleSpouse?: (memberId: string, dir: number) => void
+  /** Jump to a person (from a badge on another person's card). */
+  onFocusPerson?: (memberId: string) => void
 }
 
 function FocusOnNode({
@@ -62,7 +64,7 @@ export function FamilyTree({
   focusToken,
   onNodeClick,
   onConnect,
-  onCycleSpouse,
+  onFocusPerson,
 }: FamilyTreeProps) {
   const [localNodes, setLocalNodes, onNodesChange] = useNodesState(nodes)
   const [localEdges, setLocalEdges, onEdgesChange] = useEdgesState(edges)
@@ -79,12 +81,13 @@ export function FamilyTree({
 
   return (
     <ReactFlowProvider>
-      <CycleSpouseContext.Provider value={onCycleSpouse ?? noop}>
+      <FocusPersonContext.Provider value={onFocusPerson ?? noop}>
       <div className="w-full h-full relative">
         <ReactFlow
           nodes={localNodes}
           edges={localEdges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           connectionMode={ConnectionMode.Loose}
           nodesDraggable={false}
           onNodesChange={onNodesChange}
@@ -102,7 +105,7 @@ export function FamilyTree({
           <FocusOnNode id={focusNodeId} token={focusToken} nodes={localNodes} />
         </ReactFlow>
       </div>
-      </CycleSpouseContext.Provider>
+      </FocusPersonContext.Provider>
     </ReactFlowProvider>
   )
 }

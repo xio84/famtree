@@ -10,6 +10,7 @@ interface MemberDetailClientProps {
   member: {
     id: string
     name: string
+    nickname: string | null
     gender: string
     birthDate: Date | null
     deathDate: Date | null
@@ -42,6 +43,7 @@ export function MemberDetailClient({ member }: MemberDetailClientProps) {
         <MemberForm
           defaultValues={{
             name: member.name,
+            nickname: member.nickname ?? "",
             gender: member.gender as MemberFormValues["gender"],
             birthDate: member.birthDate ? member.birthDate.toISOString().split("T")[0] : "",
             deathDate: member.deathDate ? member.deathDate.toISOString().split("T")[0] : "",

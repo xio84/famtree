@@ -6,6 +6,7 @@ export interface MemberData {
   id: string
   treeId: string
   name: string
+  nickname: string | null
   birthDate: Date | null
   deathDate: Date | null
   gender: Gender
@@ -31,6 +32,7 @@ export interface TreeData {
   id: string
   name: string
   ownerId: string
+  selfMemberId: string | null
   members: MemberData[]
   createdAt: Date
   updatedAt: Date
@@ -38,6 +40,7 @@ export interface TreeData {
 
 export interface MemberFormValues {
   name: string
+  nickname?: string
   birthDate?: string
   deathDate?: string
   gender: Gender
@@ -53,9 +56,5 @@ export interface RelationshipFormValues {
   spouse2Id?: string
 }
 
-/** Family links picked in the member form. Empty string means "none". */
-export interface RelationSelection {
-  fatherId: string
-  motherId: string
-  spouseId: string
-}
+/** How a person is linked to another, from the first person's side. */
+export type RelativeKind = "parent" | "child" | "spouse" | "sibling"

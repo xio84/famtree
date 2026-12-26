@@ -1,11 +1,9 @@
-import { auth } from "@/lib/auth"
-import { deleteRelationship } from "@/lib/db"
+import { withFamily } from "@/lib/family/http"
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth()
-  if (!session?.user?.id) return new Response("Unauthorized", { status: 401 })
+type Ctx = { params: Promise<{ id: string }> }
 
+export const DELETE = withFamily<Ctx>(async (service, _req, { params }) => {
   const { id } = await params
-  await deleteRelationship(id)
+  await service.unlinkById(id)
   return new Response(null, { status: 204 })
-}
+})

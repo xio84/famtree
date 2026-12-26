@@ -1,21 +1,9 @@
 "use client"
 
 import { useContext } from "react"
-import { Handle, Position } from "@xyflow/react"
-import type { MemberData } from "@/types"
-import { CycleSpouseContext } from "./treeContext"
-
-interface PersonNodeProps {
-  data: {
-    member: MemberData
-    isSelf?: boolean
-    /** Total number of spouses; a switcher is shown when greater than 1. */
-    spouseCount?: number
-    /** Index of the currently displayed spouse within that list. */
-    spouseIndex?: number
-  }
-  selected: boolean
-}
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react"
+import type { PersonNodeData } from "@/lib/family/flow"
+import { FocusPersonContext } from "./treeContext"
 
 const STYLES_BY_GENDER = {
   MALE: {
@@ -41,49 +29,47 @@ const STYLES_BY_GENDER = {
   },
 } as const
 
-export function PersonNode({ data, selected }: PersonNodeProps) {
-  const { member, isSelf } = data
-  const cycleSpouse = useContext(CycleSpouseContext)
+const BADGE_TEXT = {
+  parents: (names: string) => `Child of ${names}`,
+  spouse: (names: string) => `Also married to ${names}`,
+}
+
+export function PersonNode({ data, selected }: NodeProps<Node<PersonNodeData>>) {
+  const { member, isSelf, badges } = data
+  const focusPerson = useContext(FocusPersonContext)
   const styles = STYLES_BY_GENDER[member.gender] ?? STYLES_BY_GENDER.UNKNOWN
   const border = selected ? styles.borderSelected : `${styles.border} ${styles.borderHover}`
-  const spouseCount = data.spouseCount ?? 0
 
   return (
     <div
       className={`${styles.bg} relative rounded-xl shadow border-2 ${border} px-4 py-3 flex flex-col items-center justify-center gap-1 w-36 h-28 cursor-pointer transition ${
-        isSelf ? "ring-2 ring-amber-400 ring-offset-2" : ""
-      }`}
+        member.deathDate ? "opacity-80" : ""
+      } ${isSelf ? "ring-2 ring-amber-400 ring-offset-2" : ""}`}
     >
       {isSelf && (
         <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-white shadow">
           You
         </span>
       )}
-      {spouseCount > 1 && (
-        <div className="nodrag absolute top-1 right-1 flex items-center gap-0.5 rounded-full bg-white/90 border border-gray-300 px-1 py-0.5 shadow-sm">
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              cycleSpouse(member.id, -1)
-            }}
-            className="text-gray-600 hover:text-gray-900 text-[11px] leading-none"
-            aria-label="Previous spouse"
-          >
-            ‹
-          </button>
-          <span className="text-[8px] text-gray-500 tabular-nums" title="Displayed spouse">
-            {(data.spouseIndex ?? 0) + 1}/{spouseCount}
-          </span>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              cycleSpouse(member.id, 1)
-            }}
-            className="text-gray-600 hover:text-gray-900 text-[11px] leading-none"
-            aria-label="Next spouse"
-          >
-            ›
-          </button>
+      {badges.length > 0 && (
+        <div className="nodrag absolute top-1 left-1 right-1 flex flex-col items-start gap-0.5">
+          {badges.map((b) => {
+            const names = b.people.map((p) => p.name).join(" & ")
+            return (
+              <button
+                key={b.kind}
+                title={`${BADGE_TEXT[b.kind](names)}. Click to go there.`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (b.people[0]) focusPerson(b.people[0].id)
+                }}
+                className="max-w-full truncate rounded-full bg-white/90 border border-gray-300 px-1.5 py-px text-[8px] font-medium text-gray-600 shadow-sm hover:bg-gray-50"
+              >
+                {b.kind === "parents" ? "↑ " : "⚭ "}
+                {BADGE_TEXT[b.kind](names)}
+              </button>
+            )
+          })}
         </div>
       )}
       <Handle id="parent-top" type="target" position={Position.Top} className="!bg-gray-400" />

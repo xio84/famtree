@@ -77,7 +77,8 @@ test("person details and relationship to me", async () => {
   const r = await f.service.relationship(t, "mertuaP")
   assert.equal(r.kinship?.id, "Ibu mertua")
   const r2 = await f.service.relationship(t, "sepupu", "anak")
-  assert.equal(r2.kinship?.en, "Cousin Once Removed")
+  assert.equal(r2.kinship?.en, "Father's Cousin")
+  assert.equal(r2.kinship?.formal, "Cousin Once Removed")
 })
 
 test("relationship needs to know who 'me' is", async () => {

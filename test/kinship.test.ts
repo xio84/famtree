@@ -49,17 +49,22 @@ test("cousins, removed cousins and nieces", () => {
   assert.equal(s.path, "your father's older brother's daughter")
   assert.equal(s.pathId, "anak perempuan dari kakak laki-laki ayah")
   assert.equal(rel("sepupu2").en, "Cousin")
-  assert.equal(rel("anak", "sepupu").en, "Cousin Once Removed")
-  assert.equal(rel("anak", "sepupu").id, "Keponakan") // cousin's son, one generation down
-  assert.equal(rel("sepupu", "anak").id, "Tante") // father's cousin, one generation up
+  // Cousins a generation apart are named from the nearer side.
+  assert.equal(rel("anak", "sepupu").en, "Cousin's Son")
+  assert.equal(rel("anak", "sepupu").id, "Keponakan, anak sepupu")
+  assert.equal(rel("anak", "sepupu").formal, "Cousin Once Removed")
+  assert.equal(rel("sepupu", "anak").en, "Father's Cousin")
+  assert.equal(rel("sepupu", "anak").id, "Tante, sepupu ayah")
   assert.equal(rel("anak", "kakak").en, "Nephew")
   assert.equal(rel("anak", "kakak").id, "Keponakan")
   assert.equal(rel("kakak", "anak").en, "Aunt")
   assert.equal(rel("cucu", "kakak").en, "Grandniece")
   assert.equal(rel("pakde", "anak").en, "Great-Uncle")
   assert.equal(rel("pakde", "anak").id, "Kakek")
-  assert.equal(rel("cucu", "sepupu").en, "Cousin Twice Removed")
-  assert.equal(rel("cucu", "sepupu").id, "Cucu")
+  assert.equal(rel("cucu", "sepupu").en, "Cousin's Granddaughter")
+  assert.equal(rel("cucu", "sepupu").formal, "Cousin Twice Removed")
+  assert.equal(rel("sepupu", "cucu").en, "Grandfather's Cousin")
+  assert.equal(rel("sepupu", "cucu").id, "Nenek, sepupu kakek")
 })
 
 test("spouse and in-laws", () => {
@@ -123,12 +128,47 @@ test("half-siblings", () => {
   assert.equal(k.id, "Saudara seayah")
 })
 
+test("relatives by marriage are named from the relative they married", () => {
+  // A grandparent's brother's wife: great-aunt by marriage, Nenek.
+  const t = family()
+    .person("buyut", "M").person("nenek", "F", "1940-01-01").person("sum", "M", "1945-01-01")
+    .person("rita", "F").person("ibu", "F").person("me", "M")
+    .person("chika", "F").person("iparSepupu", "M").person("cousin", "M").person("cousinWife", "F")
+    .person("pakde", "M", "1960-01-01").person("budeIpar", "F")
+    .parents("nenek", "buyut").parents("sum", "buyut").married("sum", "rita")
+    .parents("ibu", "nenek").parents("me", "ibu").parents("chika", "sum", "rita")
+    .married("chika", "iparSepupu")
+    .parents("pakde", "nenek").married("pakde", "budeIpar")
+    .parents("cousin", "pakde", "budeIpar").married("cousin", "cousinWife")
+  t.store.members.find((m) => m.id === t.ids.ibu)!.birthDate = new Date("1965-01-01")
+  const g2 = t.graph()
+  const r = (k: string) => describeKinship(g2, t.ids.me, t.ids[k])!
+  assert.equal(r("rita").en, "Great-Aunt by marriage")
+  assert.equal(r("rita").id, "Nenek")
+  assert.equal(r("rita").path, "your mother's mother's younger brother's wife")
+  assert.equal(r("rita").kind, "in-law")
+  // Her daughter is my mother's cousin.
+  assert.equal(r("chika").en, "Mother's Cousin")
+  assert.equal(r("chika").id, "Tante, sepupu ibu")
+  assert.equal(r("iparSepupu").en, "Mother's Cousin's Husband")
+  assert.equal(r("iparSepupu").id, "Om")
+  // Mother's older brother's wife: Bude; my cousin's wife: Istri sepupu.
+  assert.equal(r("budeIpar").en, "Aunt by marriage")
+  assert.equal(r("budeIpar").id, "Bude")
+  assert.equal(r("cousinWife").en, "Cousin's Wife")
+  assert.equal(r("cousinWife").id, "Istri sepupu")
+  // From the other side: my wife's cousin.
+  assert.equal(rel("sepupu2", "wife").en, "Husband's Cousin")
+  assert.equal(rel("sepupu2", "wife").id, "Sepupu suami")
+  assert.equal(rel("sepupu2", "wife").path, "your husband's mother's younger brother's son")
+})
+
 test("anything further is described by the chain of links", () => {
-  const k = rel("sepupu2", "wife") // wife → husband's mother's brother's son
+  const k = rel("istriOm", "mertuaP")
   assert.equal(k.kind, "extended")
-  assert.equal(k.path, "your husband's mother's younger brother's son")
-  assert.equal(k.en, "Husband's mother's younger brother's son")
-  assert.match(k.id, /^Anak laki-laki dari adik laki-laki dari ibu suami$/)
+  assert.equal(k.path, "your daughter's husband's mother's younger brother's wife")
+  assert.equal(k.en, "Daughter's husband's mother's younger brother's wife")
+  assert.equal(k.id, "Istri dari adik laki-laki dari ibu dari suami anak perempuan")
 })
 
 test("unrelated, unknown and self", () => {

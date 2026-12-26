@@ -19,6 +19,8 @@ export interface Kinship {
   pathId: string
   kind: "self" | "spouse" | "blood" | "in-law" | "step" | "extended"
   generation: number
+  /** The formal English term where the everyday one differs ("Cousin Once Removed"). */
+  formal?: string
 }
 
 type StepKind = "P" | "C" | "S" | "B" // to parent, child, spouse, sibling
@@ -60,7 +62,10 @@ export function describeKinship(
   }
 
   const blood = bloodRelation(graph, selfId, targetId)
-  if (blood) return blood
+  if (blood) return blood.k
+
+  const married = byMarriage(graph, selfId, targetId)
+  if (married) return married
 
   const steps = shortestPath(graph, selfId, targetId)
   if (!steps) return null
@@ -76,7 +81,14 @@ export function kinshipLabel(graph: FamilyGraph, selfId: string, targetId: strin
 
 // ---------------------------------------------------------------- blood
 
-function bloodRelation(graph: FamilyGraph, selfId: string, targetId: string): Kinship | null {
+interface Blood {
+  k: Kinship
+  up: number // generations from self up to the closest common ancestor
+  down: number // generations from that ancestor down to the target
+  steps: Step[]
+}
+
+function bloodRelation(graph: FamilyGraph, selfId: string, targetId: string): Blood | null {
   const selfUp = graph.ancestry(selfId)
   const targetUp = graph.ancestry(targetId)
 
@@ -96,6 +108,7 @@ function bloodRelation(graph: FamilyGraph, selfId: string, targetId: string): Ki
   const g = graph.genderOf(targetId)
   const generation = up - down
   const base = { ...desc, kind: "blood" as const, generation }
+  const wrap = (k: Kinship): Blood => ({ k, up, down, steps })
 
   if (up === 0) {
     // Descendant.
@@ -105,30 +118,30 @@ function bloodRelation(graph: FamilyGraph, selfId: string, targetId: string): Ki
         : `${greats(down - 2)}Grand${pick(g, "son", "daughter", "child")}`
     const id =
       down === 1 ? pick(g, "Anak laki-laki", "Anak perempuan", "Anak") : idDescendant(down)
-    return { ...base, en, id }
+    return wrap({ ...base, en, id })
   }
   if (down === 0) {
     const en =
       up === 1
         ? pick(g, "Father", "Mother", "Parent")
         : `${greats(up - 2)}Grand${pick(g, "father", "mother", "parent")}`
-    return { ...base, en, id: idAncestor(up, g) }
+    return wrap({ ...base, en, id: idAncestor(up, g) })
   }
   if (up === 1 && down === 1) {
     const older = olderThan(graph, targetId, selfId)
     if (isHalf(graph, selfId, targetId)) {
       const shared = graph.parentsOf(selfId).find((p) => graph.isParent(p, targetId))!
-      return {
+      return wrap({
         ...base,
         en: pick(g, "Half-brother", "Half-sister", "Half-sibling"),
         id: pick(graph.genderOf(shared), "Saudara seayah", "Saudara seibu", "Saudara tiri"),
-      }
+      })
     }
     const id =
       older === null
         ? pick(g, "Saudara laki-laki", "Saudara perempuan", "Saudara kandung")
         : `${older ? "Kakak" : "Adik"}${pick(g, " laki-laki", " perempuan", "")}`
-    return { ...base, en: pick(g, "Brother", "Sister", "Sibling"), id }
+    return wrap({ ...base, en: pick(g, "Brother", "Sister", "Sibling"), id })
   }
   if (Math.min(up, down) === 1) {
     const level = Math.max(up, down) // 2 = aunt / niece, 3 = great-aunt / grandniece, …
@@ -142,31 +155,48 @@ function bloodRelation(graph: FamilyGraph, selfId: string, targetId: string): Ki
         const older = olderThan(graph, targetId, viaParent)
         if (older) id = pick(g, "Pakde", "Bude", "Pakde/Bude")
       }
-      return { ...base, en: `${prefix}${pick(g, "Uncle", "Aunt", "Aunt/Uncle")}`, id }
+      return wrap({ ...base, en: `${prefix}${pick(g, "Uncle", "Aunt", "Aunt/Uncle")}`, id })
     }
     const enPrefix = level === 2 ? "" : `${greats(level - 3)}Grand`
     const noun = pick(g, "nephew", "niece", "niece/nephew")
-    return {
+    return wrap({
       ...base,
       en: level === 2 ? cap(noun) : `${enPrefix}${noun}`,
       id: idGeneration(generation, g),
-    }
+    })
   }
 
-  // Cousins.
+  // Cousins. Same generation: Cousin / Sepupu. Otherwise named the everyday
+  // way, from the nearer side: "Mother's Cousin" (Tante, sepupu ibu) or
+  // "Cousin's Son" (Keponakan, anak sepupu); the formal "Cousin Once Removed"
+  // is kept in `formal`.
   const degree = Math.min(up, down) - 1
   const removed = Math.abs(up - down)
-  let en = degree === 1 ? "Cousin" : `${ordinal(degree)} Cousin`
-  if (removed === 1) en += " Once Removed"
-  else if (removed === 2) en += " Twice Removed"
-  else if (removed > 2) en += ` ${removed}× Removed`
-  const id =
-    removed === 0
-      ? degree === 1
-        ? "Sepupu"
-        : `Sepupu ${ID_TIMES[degree] ?? `${degree} kali`}`
-      : idGeneration(generation, g)
-  return { ...base, en, id }
+  const cousin = degree === 1 ? "Cousin" : `${ordinal(degree)} Cousin`
+  const sepupu = degree === 1 ? "sepupu" : `sepupu ${ID_TIMES[degree] ?? `${degree} kali`}`
+  if (removed === 0) return wrap({ ...base, en: cousin, id: cap(sepupu) })
+  let formal = cousin
+  if (removed === 1) formal += " Once Removed"
+  else if (removed === 2) formal += " Twice Removed"
+  else formal += ` ${removed}× Removed`
+  if (up > down) {
+    // A cousin of one of my ancestors, `removed` generations up.
+    const ancestor = steps[removed - 1].to
+    const ga = graph.genderOf(ancestor)
+    const en = `${cap(ancestorWord(removed, ga))}'s ${cousin}`
+    const id = `${idGeneration(generation, g)}, ${sepupu} ${ancestorWord(removed, ga, "id")}`
+    return wrap({ ...base, en, id, formal })
+  }
+  const descWord = removed === 1 ? pick(g, "Son", "Daughter", "Child") : `${greats(removed - 2)}Grand${pick(g, "son", "daughter", "child")}`
+  const descId = removed === 1 ? "anak" : idDescendant(removed).toLowerCase()
+  return wrap({ ...base, en: `${cousin}'s ${descWord}`, id: `${idGeneration(generation, g)}, ${descId} ${sepupu}`, formal })
+}
+
+/** "mother", "grandfather", "great-grandmother" (or Indonesian), `n` up. */
+function ancestorWord(n: number, g: Gender, lang: "en" | "id" = "en") {
+  if (lang === "id") return idAncestor(n, g).toLowerCase()
+  if (n === 1) return pick(g, "father", "mother", "parent")
+  return `${greats(n - 2).toLowerCase()}grand${pick(g, "father", "mother", "parent")}`
 }
 
 function idAncestor(up: number, g: Gender): string {
@@ -197,9 +227,143 @@ function idGeneration(generation: number, g: Gender): string {
 
 // ---------------------------------------------------------------- marriage
 
+/**
+ * Relatives by marriage, named from the blood relation they hang off:
+ *  - the target married one of my blood relatives (my uncle's wife is my
+ *    aunt by marriage, Tante; my grandmother's brother's wife is my
+ *    great-aunt by marriage, Nenek; my cousin's husband is "Cousin's
+ *    Husband", suami sepupu), or
+ *  - the target is a blood relative of my spouse (mother-in-law, Ibu mertua;
+ *    wife's cousin, sepupu istri).
+ * The closest such link wins.
+ */
+function byMarriage(graph: FamilyGraph, selfId: string, targetId: string): Kinship | null {
+  const g = graph.genderOf(targetId)
+  type Hit = { k: Kinship; dist: number }
+  const hits: Hit[] = []
+
+  // Target married to my blood relative R.
+  for (const r of graph.spousesOf(targetId)) {
+    if (r === selfId) continue
+    const b = bloodRelation(graph, selfId, r)
+    if (!b) continue
+    const steps = [...b.steps, { kind: "S" as const, from: r, to: targetId }]
+    const named = spouseOfBloodName(graph, b, r, targetId, g, selfId)
+    hits.push({ dist: b.up + b.down, k: { ...named, ...describePath(graph, steps), generation: b.k.generation } })
+  }
+  // Target is a blood relative of my spouse S.
+  for (const sp of graph.spousesOf(selfId)) {
+    const b = bloodRelation(graph, sp, targetId)
+    if (!b) continue
+    const steps = [{ kind: "S" as const, from: selfId, to: sp }, ...b.steps]
+    const named = bloodOfSpouseName(graph, b, sp, targetId, g)
+    hits.push({ dist: b.up + b.down, k: { ...named, ...describePath(graph, steps), generation: b.k.generation } })
+  }
+  if (hits.length === 0) return null
+  hits.sort((a, b) => a.dist - b.dist)
+  return hits[0].k
+}
+
+type Named = Pick<Kinship, "en" | "id" | "kind">
+
+/** Names the spouse (`target`) of my blood relative `r`. */
+function spouseOfBloodName(
+  graph: FamilyGraph,
+  b: Blood,
+  r: string,
+  target: string,
+  g: Gender,
+  selfId: string
+): Named {
+  const { up, down } = b
+  const gen = b.k.generation
+  if (up === 0) {
+    // Married to my descendant: son-in-law, grandson-in-law, …
+    const en =
+      down === 1
+        ? pick(g, "Son-in-law", "Daughter-in-law", "Child-in-law")
+        : `${greats(down - 2)}Grand${pick(g, "son", "daughter", "child")}-in-law`
+    const id = down === 1 ? "Menantu" : `${idDescendant(down)} menantu`
+    return { en, id, kind: "in-law" }
+  }
+  if (down === 0) {
+    // Married to my parent / grandparent but not my own ancestor.
+    const en =
+      up === 1
+        ? pick(g, "Stepfather", "Stepmother", "Step-parent")
+        : `Step-${greats(up - 2).toLowerCase()}grand${pick(g, "father", "mother", "parent")}`
+    return { en, id: `${idAncestor(up, g)} tiri`, kind: "step" }
+  }
+  if (up === 1 && down === 1) {
+    const older = olderThan(graph, r, selfId)
+    return {
+      en: pick(g, "Brother-in-law", "Sister-in-law", "Sibling-in-law"),
+      id: older === null ? "Ipar" : older ? "Kakak ipar" : "Adik ipar",
+      kind: "in-law",
+    }
+  }
+  if (down === 1) {
+    // Married to a sibling of my ancestor: aunt / great-aunt by marriage.
+    const prefix = up === 2 ? "" : `${greats(up - 2)}`
+    let id = idGeneration(gen, g)
+    if (up === 2 && olderThan(graph, r, b.steps[0].to)) id = pick(g, "Pakde", "Bude", "Pakde/Bude")
+    return { en: `${prefix}${pick(g, "Uncle", "Aunt", "Aunt/Uncle")} by marriage`, id, kind: "in-law" }
+  }
+  if (up === 1) {
+    // Married to my niece / nephew (or grandniece …).
+    const prefix = down === 2 ? "" : `${greats(down - 3)}Grand`
+    const noun = pick(g, "nephew", "niece", "niece/nephew")
+    return { en: `${down === 2 ? cap(noun) : prefix + noun} by marriage`, id: idGeneration(gen, g), kind: "in-law" }
+  }
+  // Married to a cousin of some kind.
+  const spouse = pick(g, "Husband", "Wife", "Spouse")
+  const spouseId = pick(g, "suami", "istri", "pasangan")
+  const id = gen === 0 ? cap(`${spouseId} ${b.k.id.toLowerCase()}`) : idGeneration(gen, g)
+  return { en: `${b.k.en}'s ${spouse}`, id, kind: "in-law" }
+}
+
+/** Names `target`, a blood relative of my spouse `sp`. */
+function bloodOfSpouseName(graph: FamilyGraph, b: Blood, sp: string, target: string, g: Gender): Named {
+  const { up, down } = b
+  const gen = b.k.generation
+  const spWord = pick(graph.genderOf(sp), "Husband", "Wife", "Spouse")
+  const spId = pick(graph.genderOf(sp), "suami", "istri", "pasangan")
+  if (down === 0) {
+    const en =
+      up === 1
+        ? pick(g, "Father-in-law", "Mother-in-law", "Parent-in-law")
+        : `${greats(up - 2)}Grand${pick(g, "father", "mother", "parent")}-in-law`
+    const id = up === 1 ? pick(g, "Ayah mertua", "Ibu mertua", "Mertua") : `${idAncestor(up, g)} mertua`
+    return { en, id, kind: "in-law" }
+  }
+  if (up === 0) {
+    // My spouse's child or grandchild who isn't mine.
+    const en =
+      down === 1
+        ? pick(g, "Stepson", "Stepdaughter", "Stepchild")
+        : `Step-${greats(down - 2).toLowerCase()}grand${pick(g, "son", "daughter", "child")}`
+    return { en, id: `${down === 1 ? "Anak" : idDescendant(down)} tiri`, kind: "step" }
+  }
+  if (up === 1 && down === 1) {
+    const older = olderThan(graph, target, sp)
+    return {
+      en: pick(g, "Brother-in-law", "Sister-in-law", "Sibling-in-law"),
+      id: older === null ? "Ipar" : older ? "Kakak ipar" : "Adik ipar",
+      kind: "in-law",
+    }
+  }
+  if (up === 1) {
+    const prefix = down === 2 ? "" : `${greats(down - 3)}Grand`
+    const noun = pick(g, "nephew", "niece", "niece/nephew")
+    return { en: `${down === 2 ? cap(noun) : prefix + noun} by marriage`, id: idGeneration(gen, g), kind: "in-law" }
+  }
+  // Their aunts, uncles, cousins, …: "Wife's Aunt" (Tante), "Wife's Cousin" (Sepupu istri).
+  const id = gen === 0 ? `${b.k.id} ${spId}` : idGeneration(gen, g)
+  return { en: `${spWord}'s ${b.k.en}`, id, kind: "in-law" }
+}
+
 function marriageRelation(graph: FamilyGraph, steps: Step[]): Kinship | null {
   const pattern = steps.map((s) => s.kind).join("")
-  const self = steps[0].from
   const target = steps[steps.length - 1].to
   const g = graph.genderOf(target)
   const desc = describePath(graph, steps)
@@ -211,85 +375,12 @@ function marriageRelation(graph: FamilyGraph, steps: Step[]): Kinship | null {
     kind,
     generation,
   })
-  // For "kakak/adik ipar": compare the sibling (in the chain) with the spouse.
-  const iparAge = (siblingId: string, otherId: string) => {
-    const older = olderThan(graph, siblingId, otherId)
-    return older === null ? "Ipar" : older ? "Kakak ipar" : "Adik ipar"
-  }
-
+  // Links that hang off neither my blood line nor my spouse's.
   switch (pattern) {
-    case "SP":
-      return make(
-        pick(g, "Father-in-law", "Mother-in-law", "Parent-in-law"),
-        pick(g, "Ayah mertua", "Ibu mertua", "Mertua")
-      )
-    case "SPP":
-      return make(
-        pick(g, "Grandfather-in-law", "Grandmother-in-law", "Grandparent-in-law"),
-        pick(g, "Kakek mertua", "Nenek mertua", "Kakek/Nenek mertua")
-      )
-    case "SB":
-      return make(
-        pick(g, "Brother-in-law", "Sister-in-law", "Sibling-in-law"),
-        iparAge(target, steps[0].to)
-      )
-    case "BS":
-      return make(
-        pick(g, "Brother-in-law", "Sister-in-law", "Sibling-in-law"),
-        iparAge(steps[0].to, self)
-      )
-    case "CS":
-      return make(pick(g, "Son-in-law", "Daughter-in-law", "Child-in-law"), "Menantu")
-    case "CCS":
-      return make(
-        pick(g, "Grandson-in-law", "Granddaughter-in-law", "Grandchild-in-law"),
-        "Cucu menantu"
-      )
-    case "PS":
-      return make(
-        pick(g, "Stepfather", "Stepmother", "Step-parent"),
-        pick(g, "Ayah tiri", "Ibu tiri", "Orang tua tiri"),
-        "step"
-      )
-    case "PPS":
-      return make(
-        pick(g, "Step-grandfather", "Step-grandmother", "Step-grandparent"),
-        pick(g, "Kakek tiri", "Nenek tiri", "Kakek/Nenek tiri"),
-        "step"
-      )
-    case "SC":
-      return make(
-        pick(g, "Stepson", "Stepdaughter", "Stepchild"),
-        "Anak tiri",
-        "step"
-      )
     case "PSC":
-      return make(
-        pick(g, "Stepbrother", "Stepsister", "Step-sibling"),
-        "Saudara tiri",
-        "step"
-      )
+      return make(pick(g, "Stepbrother", "Stepsister", "Step-sibling"), "Saudara tiri", "step")
     case "CSP":
-      return make(
-        pick(g, "Co-father-in-law", "Co-mother-in-law", "Co-parent-in-law"),
-        "Besan"
-      )
-    case "PBS":
-    case "SPB": {
-      // Married to a parent's older sibling: Pakde/Bude, like the sibling.
-      const sib = pattern === "PBS" ? steps[1] : null
-      const older = sib ? olderThan(graph, sib.to, sib.from) : null
-      return make(
-        `${pick(g, "Uncle", "Aunt", "Aunt/Uncle")} by marriage`,
-        older ? pick(g, "Pakde", "Bude", "Pakde/Bude") : pick(g, "Om", "Tante", "Om/Tante")
-      )
-    }
-    case "BCS":
-    case "SBC":
-      return make(
-        `${pick(g, "Nephew", "Niece", "Niece/Nephew")} by marriage`,
-        "Keponakan"
-      )
+      return make(pick(g, "Co-father-in-law", "Co-mother-in-law", "Co-parent-in-law"), "Besan")
     case "SBS":
     case "BSB":
       return make(cap(desc.path.replace(/^your /, "")), "Ipar")
